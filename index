@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Ritual Prediction Engine</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+
+<style>
+body{background:#0B0E14;color:#fff;font-family:Inter;margin:0}
+.container{max-width:900px;margin:auto;padding:20px}
+.card{background:#0e1218;border:1px solid #2A3241;border-radius:16px;padding:20px;margin-top:20px}
+button{cursor:pointer}
+.connect{border:1px solid #8B5CF6;color:#8B5CF6;padding:10px;border-radius:8px;background:none}
+.row{display:flex;gap:10px;margin-top:10px}
+select{padding:10px;background:#0B0E14;color:#fff;border:1px solid #2A3241;border-radius:8px}
+.submit{background:#8B5CF6;border:none;padding:10px 20px;border-radius:8px;color:#fff}
+table{width:100%;margin-top:20px}
+td,th{padding:10px;text-align:left}
+tr{border-bottom:1px solid #2A3241}
+.highlight{background:rgba(139,92,246,0.2)}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<button id="connectBtn" class="connect">Connect Wallet</button>
+
+<div class="card">
+<h2>Match Today</h2>
+<p id="match">Loading...</p>
+<p id="ai">AI loading...</p>
+
+<div class="row">
+<select id="home"></select>
+<span>-</span>
+<select id="away"></select>
+</div>
+
+<button class="submit" onclick="submitPrediction()">Submit Prediction</button>
+<p id="userPick"></p>
+</div>
+
+<div class="card">
+<h2>Result</h2>
+<p id="resultText">Waiting result...</p>
+<button onclick="setResult()">Set Result (Manual)</button>
+</div>
+
+<div class="card">
+<h2>Leaderboard</h2>
+<table>
+<thead>
+<tr>
+<th>Rank</th>
+<th>Wallet</th>
+<th>Score</th>
+<th>Streak</th>
+</tr>
+</thead>
+<tbody id="board"></tbody>
+</table>
+</div>
+
+</div>
+
+<script>
+
+// === CONFIG ===
+const API_KEY = "ISI_API_KEY_LO"
+
+// === STATE ===
+let user=""
+let matchData=null
+let predictions = JSON.parse(localStorage.getItem("predictions")||"[]")
+let result = localStorage.getItem("result") || null
+
+// === INIT SCORE SELECT ===
+for(let i=0;i<=5;i++){
+home.innerHTML += `<option>${i}</option>`
+away.innerHTML += `<option>${i}</option>`
+}
+
+// === CONNECT WALLET ===
+connectBtn.onclick=async()=>{
+if(!window.ethereum){alert("install wallet");return}
+const acc=await window.ethereum.request({method:"eth_requestAccounts"})
+user=acc[0]
+connectBtn.innerText=user.slice(0,6)+"..."+user.slice(-4)
+render()
+}
+
+// === FETCH MATCH (AUTO) ===
+fetch("https://api.football-data.org/v4/matches", {
+ headers: { "X-Auth-Token": API_KEY }
+})
+.then(res=>res.json())
+.then(data=>{
+const m=data.matches[0]
+matchData=m
+
+document.getElementById("match").innerText =
+m.homeTeam.name+" vs "+m.awayTeam.name
+
+document.getElementById("ai").innerText =
+"AI suggests: "+aiPredict()
+})
+
+// === AI SIMPLE ===
+function aiPredict(){
+let h=Math.floor(Math.random()*3)
+let a=Math.floor(Math.random()*3)
+return h+"-"+a
+}
+
+// === SUBMIT ===
+function submitPrediction(){
+if(!user){alert("connect dulu");return}
+
+const h=home.value
+const a=away.value
+
+predictions=predictions.filter(p=>p.wallet!==user)
+
+predictions.push({
+wallet:user,
+pick:`${h}-${a}`,
+score:0,
+streak:0
+})
+
+localStorage.setItem("predictions",JSON.stringify(predictions))
+
+userPick.innerText="Your pick: "+h+"-"+a
+
+render()
+}
+
+// === SET RESULT ===
+function setResult(){
+const res=prompt("contoh 2-1")
+if(!res)return
+result=res
+localStorage.setItem("result",res)
+calculate()
+render()
+}
+
+// === CALCULATE ===
+function calculate(){
+predictions=predictions.map(p=>{
+if(p.pick===result){
+p.score+=100
+p.streak+=1
+}else{
+p.streak=0
+}
+return p
+})
+localStorage.setItem("predictions",JSON.stringify(predictions))
+}
+
+// === RENDER ===
+function render(){
+
+resultText.innerText = result ? "Result: "+result : "Waiting result..."
+
+let board=[...predictions]
+board.sort((a,b)=>b.score-a.score)
+
+board.innerHTML=""
+
+const body=document.getElementById("board")
+body.innerHTML=""
+
+board.forEach((u,i)=>{
+
+const row=document.createElement("tr")
+if(u.wallet===user) row.classList.add("highlight")
+
+row.innerHTML=`
+<td>#${i+1}</td>
+<td>${u.wallet.slice(0,6)}...${u.wallet.slice(-4)}</td>
+<td>${u.score}</td>
+<td>🔥 ${u.streak}</td>
+`
+
+body.appendChild(row)
+
+})
+}
+
+render()
+
+</script>
+</body>
+</html>
